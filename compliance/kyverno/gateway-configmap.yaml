@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: tactical-edge-gateway-config
+  namespace: high-side
+  labels:
+    app.kubernetes.io/name: tactical-edge-gateway
+    app.kubernetes.io/part-of: tactical-edge-gateway
+data:
+  TEG_LOG_LEVEL: "INFO"
+  TEG_BUFFER__DB_PATH: "/data/buffer.db"
+  TEG_SYNTHETIC__ENABLED: "true"
+  TEG_SYNTHETIC__UID: "uav-highside-01"
+  TEG_SYNTHETIC__CALLSIGN: "HIGHSIDE-01"

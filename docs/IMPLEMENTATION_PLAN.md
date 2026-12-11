@@ -13,6 +13,8 @@ flowchart LR
     Phase3 --> Phase35["Phase 3.5: Core Modularization\n(EvictingQueue + AsyncService)"]
     Phase35 --> Phase4["Phase 4: Air-Gap & Compliance\n(Zarf Bundle + Lula OSCAL)"]
     Phase4 --> Phase5["Phase 5: E2E Demonstration\n(ATAK Moving Map)"]
+    Phase5 --> Phase6["Phase 6: Low-Side CDS Bundle\n(Wheelhouse + SBOM + Trivy + Sign)"]
+    Phase6 --> Phase7["Phase 7: High-Side Offline CI\n(Zero-Egress + HIL + Kyverno/SAF)"]
 ```
 
 ### Phase 1: Multi-Protocol Ingestion Adapters & Data Modeling (Completed)
@@ -62,6 +64,16 @@ flowchart LR
 * [x] Demonstrate real-time blue force tracking, link drop recovery, circuit breaker tripping, and zero-loss historical breadcrumb synchronization (`scripts/run-e2e-simulation.py`, `make demo`).
 * [x] Author operational demonstration runbook covering local, containerized, and air-gapped deployment profiles (`docs/operations/demonstration-runbook.md`).
 
+### Phase 6: Low-Side Supply Chain Attestation & CDS Bundle (Completed)
+* [x] Implement `make export-cds-bundle` (`scripts/export-cds-bundle.sh`) exporting tagged git bundle (`repo.bundle`), multi-platform offline Python wheelhouse (`dist/wheelhouse/`), Zarf definitions, and optional OCI tarball.
+* [x] Integrate CycloneDX SBOM generation (`syft` + wheelhouse metadata generator), Trivy zero-`CRITICAL` CVE gate (`trivy-report.json`), deterministic SHA-256 manifest (`sha256sums.txt`), and offline Cosign/OpenSSL ECDSA signing (`sha256sums.txt.sig`) in CI (`.github/workflows/ci.yaml`).
+* [x] Implement standalone pre-ingest validator `scripts/verify-cds-bundle.sh` (`make verify-cds-bundle`) matching the `cds-guard` bundle contract with strict allowlist and tamper rejection.
+
+### Phase 7: High-Side Offline Rebuild, Headless HIL & Kyverno/SAF Gate (Completed)
+* [x] Add high-side offline Gitea Actions workflow (`.gitea/workflows/high-side-offline-ci.yaml`) with `PIP_NO_INDEX=1`, zero-egress verification, and `--network=none` container rebuild support (`Dockerfile` + `packaging/wheelhouse/`).
+* [x] Add `--headless` and `--junit-xml` modes to `scripts/run-e2e-simulation.py` (`make offline-ci-sim`) exercising live MAVLink + ROS2 -> CoT ingestion and DIL store-and-forward recovery.
+* [x] Replace legacy Lula v1 with Kyverno v1.20 CEL DISA STIG + offline Cosign admission manifests (`compliance/kyverno/high-side-gateway-deployment.yaml`, [ADR-0011](adr/0011-kyverno-cel-and-mitre-saf-compliance.md)), MITRE SAF HDF + DISA `.ckl` evidence generation (`scripts/validate-kyverno-compliance.sh`, `make compliance-validate`), and multi-tenant runbook (`docs/operations/high-side-multi-tenant-runbook.md`).
+
 
 ---
 
@@ -75,5 +87,6 @@ flowchart LR
 | **Military C2 Schema** | Cursor on Target (CoT) XML | MITRE / MIL-STD-2525 Symbology |
 | **Storage & Buffer** | SQLite (WAL Mode) | ACID Persistent Edge Store / CRDT Ordering |
 | **Air-Gap Packaging** | Defense Unicorns Zarf | OCI Distribution / Zarf v0.32+ |
-| **Compliance as Code** | Defense Unicorns Lula | NIST SP 800-53 Rev 5 / OSCAL Component Definitions |
+| **Cross-Domain Supply Chain** | Syft, Trivy, Cosign & SHA-256 Manifests | CycloneDX 1.5 / NIST SP 800-53 (RA-5, SI-7) |
+| **Compliance as Code** | Kyverno v1.20 CEL + MITRE SAF (HDF / `.ckl`) | DISA K8s STIG / NIST SP 800-53 Rev 5 ([ADR-0011](adr/0011-kyverno-cel-and-mitre-saf-compliance.md)) |
 | **Identity & Security** | Ed25519 / HKDF-SHA256 | RFC 8032 / RFC 5869 |

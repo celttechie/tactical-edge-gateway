@@ -62,3 +62,8 @@ data/*.sqlite3
 # Zarf build artifacts (exclude large tarballs)
 packages/zarf/zarf-package-*.tar.zst
 zarf-package-*.tar.zst
+
+# Offline wheelhouse staging (keep directory tracked via .keep)
+packaging/wheelhouse/*.whl
+packaging/wheelhouse/*.tar.gz
+packaging/wheelhouse/*.zip
