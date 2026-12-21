@@ -14,8 +14,14 @@ import socket
 import subprocess
 import time
 import uuid
+from pathlib import Path
 
 import pytest
+import yaml
+
+REPO_ROOT = Path(__file__).parents[2]
+HIGH_SIDE_CONFIGMAP = REPO_ROOT / "compliance" / "kyverno" / "gateway-configmap.yaml"
+HIGH_SIDE_DEPLOYMENT = REPO_ROOT / "compliance" / "kyverno" / "high-side-gateway-deployment.yaml"
 
 
 def _is_docker_and_image_available() -> bool:
@@ -152,3 +158,75 @@ def test_container_healthcheck_configuration() -> None:
     assert res.returncode == 0
     assert "tactical_edge_gateway" in res.stdout
     assert "healthy" in res.stdout
+
+
+def test_container_boots_with_k8s_configmap_and_passes_probes() -> None:
+    """Validate container stays running with high-side ConfigMap and passes K8s exec probes."""
+    cm = yaml.safe_load(HIGH_SIDE_CONFIGMAP.read_text(encoding="utf-8"))
+    deploy = yaml.safe_load(HIGH_SIDE_DEPLOYMENT.read_text(encoding="utf-8"))
+    env_data = cm["data"]
+    container_spec = deploy["spec"]["template"]["spec"]["containers"][0]
+
+    container_name = f"teg-cm-test-{uuid.uuid4().hex[:8]}"
+    cmd = [
+        "docker",
+        "run",
+        "-d",
+        "--name",
+        container_name,
+        "--read-only",
+        "--tmpfs",
+        "/tmp",
+        "--tmpfs",
+        "/data:uid=10001,gid=10001",
+    ]
+    for key, value in env_data.items():
+        cmd.extend(["-e", f"{key}={value}"])
+    cmd.append("tactical-edge-gateway:latest")
+
+    try:
+        start = subprocess.run(cmd, capture_output=True, text=True, timeout=15, check=False)
+        assert start.returncode == 0, f"Container failed to start: {start.stderr}"
+
+        # Allow Pydantic config loading, SQLite WAL init, and async engine boot
+        time.sleep(2.5)
+        state = subprocess.run(
+            ["docker", "inspect", "--format={{.State.Status}}", container_name],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+        logs = subprocess.run(
+            ["docker", "logs", container_name],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+        assert state.stdout.strip() == "running", (
+            f"Container exited prematurely (status={state.stdout.strip()}):\n"
+            f"STDOUT:\n{logs.stdout}\nSTDERR:\n{logs.stderr}"
+        )
+
+        # Verify SQLite WAL buffer initialized on writable /data mount
+        db_check = subprocess.run(
+            ["docker", "exec", container_name, "test", "-f", "/data/buffer.db"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+        assert db_check.returncode == 0, "/data/buffer.db was not created on startup"
+
+        # Execute the exact livenessProbe and readinessProbe commands within declared timeouts
+        for probe_name in ("livenessProbe", "readinessProbe"):
+            probe = container_spec[probe_name]
+            probe_cmd = ["docker", "exec", container_name, *probe["exec"]["command"]]
+            timeout_s = probe["timeoutSeconds"]
+            res = subprocess.run(
+                probe_cmd, capture_output=True, text=True, timeout=timeout_s, check=False
+            )
+            assert res.returncode == 0, f"{probe_name} failed:\n{res.stdout}\n{res.stderr}"
+    finally:
+        subprocess.run(["docker", "rm", "-f", container_name], capture_output=True, check=False)
