@@ -7,14 +7,21 @@ FROM python:3.11-alpine AS builder
 
 WORKDIR /build
 
-# Copy project specification and application code
+# Copy project specification, application code, and optional offline wheelhouse
 COPY pyproject.toml README.md ./
 COPY src/ ./src/
+COPY packaging/wheelhouse/ /tmp/wheelhouse/
 
 # Create a clean virtual environment and install the gateway
+# Supports both online PyPI installs and offline wheelhouse installs (PIP_NO_INDEX)
 RUN python -m venv /opt/venv && \
-    /opt/venv/bin/pip install --no-cache-dir --upgrade pip setuptools wheel && \
-    /opt/venv/bin/pip install --no-cache-dir . && \
+    if ls /tmp/wheelhouse/*.whl >/dev/null 2>&1; then \
+        /opt/venv/bin/pip install --no-cache-dir --no-index --find-links=/tmp/wheelhouse --no-build-isolation .; \
+    else \
+        /opt/venv/bin/pip install --no-cache-dir --upgrade pip setuptools wheel && \
+        /opt/venv/bin/pip install --no-cache-dir .; \
+    fi && \
+    rm -rf /tmp/wheelhouse && \
     # Remove pip, setuptools, and wheel from final venv to eliminate package CVEs
     /opt/venv/bin/pip uninstall -y pip setuptools wheel && \
     find /opt/venv -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null || true
@@ -23,6 +30,8 @@ RUN python -m venv /opt/venv && \
 # Runtime Stage: Minimal, rootless, zero-CVE execution environment
 # ==============================================================================
 FROM python:3.11-alpine AS runtime
+
+ARG OFFLINE_BUILD=0
 
 # OCI Image Annotations & Metadata
 LABEL org.opencontainers.image.title="Tactical Edge Gateway" \
@@ -37,7 +46,7 @@ LABEL org.opencontainers.image.title="Tactical Edge Gateway" \
 # 1. Create non-root group and user (UID 10001, GID 10001)
 # 2. Allocate persistent data volume for SQLite WAL buffer
 # 3. Purge system package managers and default pip/setuptools to minimize attack surface
-RUN apk upgrade --no-cache && \
+RUN if [ "$OFFLINE_BUILD" != "1" ]; then apk upgrade --no-cache; fi && \
     addgroup -g 10001 -S edgegroup && \
     adduser -u 10001 -S edgeuser -G edgegroup -h /app -s /sbin/nologin && \
     mkdir -p /data && \

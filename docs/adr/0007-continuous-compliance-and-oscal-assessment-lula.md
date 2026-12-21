@@ -3,7 +3,7 @@
 Date: 2026-10-13
 
 ## Status
-Accepted
+Superseded by [ADR-0011](0011-kyverno-cel-and-mitre-saf-compliance.md) (Kyverno v1.20 CEL + MITRE SAF HDF/CKL)
 
 ## Context
 Tactical systems deployed into Department of Defense and federal environments must achieve and maintain an Authorization to Operate (ATO) or continuous ATO (cATO).

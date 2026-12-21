@@ -9,7 +9,7 @@ VENV ?= .venv
 PYTHON ?= $(VENV)/bin/python3
 PIP ?= $(VENV)/bin/pip
 
-.PHONY: help venv install dev-install lint format test security pre-commit pre-commit-install clean keys docker-build zarf-package lula-lint lula-validate demo atak-package atak-serve
+.PHONY: help venv install dev-install lint format test security pre-commit pre-commit-install clean keys docker-build zarf-package export-cds-bundle verify-cds-bundle offline-ci-sim compliance-validate lula-lint lula-validate demo atak-package atak-serve
 
 help: ## Show available commands
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-20s\033[0m %s\n", $$1, $$2}'
@@ -72,7 +72,19 @@ zarf-package: ## Build declarative air-gapped Zarf package
 		echo "Zarf CLI not found in PATH. Please install zarf to package for air-gap."; \
 	fi
 
-lula-lint: ## Lint OSCAL Component Definition against upstream schema
+export-cds-bundle: ## Export signed Low-Side -> High-Side CDS build bundle (git bundle, wheelhouse, SBOM, Trivy)
+	@./scripts/export-cds-bundle.sh $(ARGS)
+
+verify-cds-bundle: ## Verify CDS bundle signature, SHA-256 manifest, SBOM, and zero-CRITICAL CVE gate
+	@./scripts/verify-cds-bundle.sh $(ARGS)
+
+offline-ci-sim: venv ## Run headless MAVLink/ROS2 DIL simulation and emit JUnit XML artifact
+	$(PYTHON) scripts/run-e2e-simulation.py --headless --duration 3.0 --outage-start 0.8 --outage-duration 1.0 --rate 10.0 --tak-port 0 --junit-xml dist/hil-junit.xml $(ARGS)
+
+compliance-validate: venv ## Validate Kyverno v1.20 CEL STIG compliance and emit MITRE SAF HDF + DISA .ckl evidence
+	@./scripts/validate-kyverno-compliance.sh $(ARGS)
+
+lula-lint: ## [Legacy] Lint OSCAL Component Definition against upstream schema
 	@if command -v lula >/dev/null 2>&1; then \
 		lula tools lint -f compliance/lula/oscal-component.yaml; \
 	else \

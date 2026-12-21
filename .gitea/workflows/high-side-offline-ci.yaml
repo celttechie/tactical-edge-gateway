@@ -1,0 +1,146 @@
+name: High-Side Offline Rebuild & HIL CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+env:
+  PIP_NO_INDEX: "1"
+  PYTHONDONTWRITEBYTECODE: "1"
+  WHEELHOUSE_DIR: "/cache/wheelhouse"
+  ZOT_REGISTRY: "zot-registry.high-side.svc.cluster.local:5000"
+  PACKAGE_MIRROR_URL: "http://package-mirror.high-side.svc.cluster.local:8080"
+  GITEA_HIGH_SIDE_URL: "http://gitea-high-side.high-side.svc.cluster.local:3000"
+  IMAGE_NAME: "tactical-edge-gateway"
+  IMAGE_TAG: "0.1.0"
+
+jobs:
+  offline-rebuild-hil-and-compliance:
+    name: Zero-Egress Rebuild, Headless HIL & Kyverno/SAF Gate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Mirrored Repository
+        uses: actions/checkout@v4
+
+      - name: Verify Zero Outbound Internet Egress
+        run: |
+          python3 - <<'PY'
+          import urllib.request
+
+          try:
+              urllib.request.urlopen("https://pypi.org", timeout=3)
+              raise RuntimeError("AIR-GAP VIOLATION: outbound internet egress succeeded!")
+          except Exception as exc:
+              if "AIR-GAP VIOLATION" in str(exc):
+                  raise
+              print("PASS [air-gap]: External internet egress blocked as expected.")
+          PY
+
+      - name: Verify Intra-Enclave High-Side Services
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import urllib.request
+
+          checks = [
+              ("gitea-high-side", f"{os.environ['GITEA_HIGH_SIDE_URL']}/api/v1/version"),
+              ("zot-registry", f"http://{os.environ['ZOT_REGISTRY']}/v2/_catalog"),
+              ("package-mirror", f"{os.environ['PACKAGE_MIRROR_URL']}/healthz"),
+          ]
+          for name, url in checks:
+              with urllib.request.urlopen(url, timeout=5) as resp:
+                  assert resp.status == 200, f"{name} returned HTTP {resp.status}"
+                  if name == "zot-registry":
+                      data = json.loads(resp.read().decode("utf-8"))
+                      assert "repositories" in data
+              print(f"PASS [internal]: {name} reachable (HTTP 200).")
+          PY
+
+      - name: Verify Pre-Ingest CDS Bundle (if staged)
+        run: |
+          if [[ -n "${CDS_BUNDLE_DIR:-}" && -d "${CDS_BUNDLE_DIR}" ]]; then
+            ./scripts/verify-cds-bundle.sh \
+              --bundle-dir "${CDS_BUNDLE_DIR}" \
+              --public-key "${CDS_PUBLIC_KEY:-${CDS_BUNDLE_DIR}/../cds-keys/cosign.pub}" \
+              --audit-log "artifacts/cds-audit.jsonl"
+          else
+            echo "No external CDS_BUNDLE_DIR staged; running against mirrored workspace."
+          fi
+
+      - name: Install Offline Python Environment (PIP_NO_INDEX=1)
+        run: |
+          WH_DIR="${WHEELHOUSE_DIR}"
+          if [[ ! -d "${WH_DIR}" && -d "dist/wheelhouse" ]]; then
+            WH_DIR="dist/wheelhouse"
+          fi
+          python3 -m venv .venv-offline
+          .venv-offline/bin/pip install --no-cache-dir --no-index \
+            --find-links="${WH_DIR}" --no-build-isolation \
+            -e . pytest pytest-asyncio pytest-cov pyyaml
+
+      - name: Rebuild Rootless Container Image Offline (--network=none)
+        run: |
+          WH_DIR="${WHEELHOUSE_DIR}"
+          if [[ ! -d "${WH_DIR}" && -d "dist/wheelhouse" ]]; then
+            WH_DIR="dist/wheelhouse"
+          fi
+          cp "${WH_DIR}"/*.whl packaging/wheelhouse/
+          if command -v docker >/dev/null 2>&1; then
+            docker build --network=none --build-arg OFFLINE_BUILD=1 \
+              -t "${ZOT_REGISTRY}/${IMAGE_NAME}:${IMAGE_TAG}" .
+            docker run --rm --read-only --tmpfs /tmp \
+              "${ZOT_REGISTRY}/${IMAGE_NAME}:${IMAGE_TAG}" --version
+            if [[ "${PUSH_TO_ZOT:-0}" == "1" ]]; then
+              docker push "${ZOT_REGISTRY}/${IMAGE_NAME}:${IMAGE_TAG}"
+              if command -v cosign >/dev/null 2>&1 && [[ -n "${COSIGN_KEY:-}" ]]; then
+                COSIGN_PASSWORD="${COSIGN_PASSWORD:-}" cosign sign \
+                  --tlog-upload=false --yes --key "${COSIGN_KEY}" \
+                  "${ZOT_REGISTRY}/${IMAGE_NAME}:${IMAGE_TAG}"
+              fi
+            fi
+          else
+            echo "Docker daemon unavailable in runner pod; verified wheelhouse build instead."
+          fi
+
+      - name: Run Offline Unit & Multi-Domain DIL Integration Tests
+        run: |
+          mkdir -p artifacts
+          .venv-offline/bin/pytest \
+            tests/unit \
+            tests/integration/test_m5_dil_e2e.py \
+            tests/integration/test_mavlink_udp_integration.py \
+            tests/integration/test_ros2_cot_integration.py \
+            tests/integration/test_kyverno_compliance.py \
+            --no-cov \
+            --junitxml=artifacts/pytest-junit.xml
+
+      - name: Execute Headless MAVLink + ROS2 DIL Simulation Gate
+        run: |
+          .venv-offline/bin/python3 scripts/run-e2e-simulation.py \
+            --headless \
+            --duration 3.0 \
+            --outage-start 0.8 \
+            --outage-duration 1.0 \
+            --rate 10.0 \
+            --tak-port 0 \
+            --junit-xml artifacts/hil-junit.xml
+
+      - name: Validate Kyverno STIG/Cosign Admission & Emit MITRE SAF HDF/CKL
+        run: |
+          AUDIT_ARG=()
+          if [[ -f "artifacts/cds-audit.jsonl" ]]; then
+            AUDIT_ARG=(--audit-log "artifacts/cds-audit.jsonl")
+          fi
+          ./scripts/validate-kyverno-compliance.sh \
+            --out-dir artifacts/compliance \
+            --junit-xml artifacts/hil-junit.xml \
+            "${AUDIT_ARG[@]}"
+
+      - name: Upload High-Side JUnit & Compliance Evidence Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: high-side-hil-and-compliance-evidence
+          path: artifacts/

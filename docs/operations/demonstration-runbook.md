@@ -10,7 +10,7 @@ Choose the profile that matches your test environment:
 
 | Profile | Target Environment | Requirements | Execution Time |
 | :--- | :--- | :--- | :--- |
-| **Profile 1: Local CLI Simulation** | Workstation / Laptop | Python 3.10+, Virtualenv | ~1 minute |
+| **Profile 1: Local CLI Simulation** | Workstation / Laptop | Python 3.11+, Virtualenv | ~1 minute |
 | **Profile 2: Containerized Edge Stack** | Edge Node / Docker / Podman | Docker Engine 20.10+ | ~2 minutes |
 | **Profile 3: Air-Gapped Kubernetes (Zarf)** | K3s / RKE2 Tactical Cluster | Zarf CLI, Kubectl, Lula | ~5 minutes |
 
