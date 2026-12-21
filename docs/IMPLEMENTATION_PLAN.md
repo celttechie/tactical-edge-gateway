@@ -81,7 +81,7 @@ flowchart LR
 
 | Domain | Selected Technology | Standard / Reference |
 | :--- | :--- | :--- |
-| **Language & Runtime** | Python 3.10+ / Asyncio | PEP 621 / PyPA |
+| **Language & Runtime** | Python 3.11+ / Asyncio | PEP 621 / PyPA |
 | **UAS Telemetry** | MAVLink (`pymavlink`) | MAVLink 2.0 Protocol (Micro Air Vehicle Link) |
 | **Ground Autonomy** | ROS2 / DDS | ROS2 Galactic/Humble (`rclpy` / DDS pub-sub) |
 | **Military C2 Schema** | Cursor on Target (CoT) XML | MITRE / MIL-STD-2525 Symbology |

@@ -2,7 +2,7 @@
 
 [![Status](https://img.shields.io/badge/Status-Milestones%201--7%20Complete%20%7C%20Project%20Verified-brightgreen.svg)](docs/IMPLEMENTATION_PLAN.md)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
-[![Python](https://img.shields.io/badge/Python-3.10%2B-brightgreen.svg)](pyproject.toml)
+[![Python](https://img.shields.io/badge/Python-3.11%2B-brightgreen.svg)](pyproject.toml)
 [![Zarf](https://img.shields.io/badge/Packaging-Defense%20Unicorns%20Zarf-orange.svg)](packages/zarf/zarf.yaml)
 [![Compliance](https://img.shields.io/badge/Compliance-Kyverno%20CEL%20%2B%20MITRE%20SAF-teal.svg)](docs/adr/0011-kyverno-cel-and-mitre-saf-compliance.md)
 [![Security](https://img.shields.io/badge/Identity-Deterministic%20Ed25519-purple.svg)](scripts/generate-deterministic-keys.py)

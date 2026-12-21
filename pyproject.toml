@@ -10,7 +10,7 @@ authors = [
     { name = "Brian Jarrett", email = "celttechie@gmail.com" }
 ]
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = [
     "pymavlink>=2.4.30",
     "pydantic>=2.0.0",
@@ -41,7 +41,7 @@ skips = ["B101"]  # Allow assert statements in tests if ever scanned
 
 [tool.black]
 line-length = 100
-target-version = ["py310", "py311", "py312"]
+target-version = ["py311", "py312"]
 
 [tool.isort]
 profile = "black"
