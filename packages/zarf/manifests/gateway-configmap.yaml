@@ -7,7 +7,6 @@ metadata:
     app.kubernetes.io/name: tactical-edge-gateway
     app.kubernetes.io/part-of: tactical-edge-gateway
 data:
-  TEG_LOG_LEVEL: "INFO"
   TEG_QUEUE_SIZE: "1000"
   TEG_BUFFER__DB_PATH: "/data/buffer.db"
   TEG_BUFFER__MAX_RECORDS: "10000"
